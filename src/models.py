@@ -15,12 +15,17 @@ class Coordinates(BaseModel):
     longitude: float
 
 
+class InstanceOf(BaseModel):
+    id: str
+    label: str | None
+
+
 class WikidataEntity(BaseModel):
     entity_id: str
     label: str | None
     description: str | None
     aliases: list[str]
-    instance_of: list[str]
+    instance_of: list[InstanceOf]
     coordinates: Coordinates | None
     image: str | None
     commons_category: str | None

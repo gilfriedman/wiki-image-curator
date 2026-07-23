@@ -2,7 +2,7 @@ import sys
 
 from src.clients.wikidata_client import fetch_entity
 from src.clients.wikipedia_client import ArticleNotFoundError, fetch_article
-from src.models import ArticleInfo, WikidataEntity
+from src.models import ArticleInfo, InstanceOf, WikidataEntity
 
 
 def main() -> None:
@@ -37,10 +37,22 @@ def print_entity(entity: WikidataEntity) -> None:
     print(f"  Label:        {entity.label or '(none)'}")
     print(f"  Description:  {entity.description or '(none)'}")
     print(f"  Aliases:      {', '.join(entity.aliases) or '(none)'}")
-    print(f"  Instance of:  {', '.join(entity.instance_of) or '(none)'}")
+    print(f"  Instance of:  {_format_instance_of(entity)}")
     print(f"  Coordinates:  {_format_coordinates(entity)}")
     print(f"  Image (P18):  {entity.image or '(none)'}")
     print(f"  Commons cat:  {entity.commons_category or '(none)'}")
+
+
+def _format_instance_of(entity: WikidataEntity) -> str:
+    if not entity.instance_of:
+        return "(none)"
+    return ", ".join(_format_instance(item) for item in entity.instance_of)
+
+
+def _format_instance(item: InstanceOf) -> str:
+    if item.label:
+        return f"{item.label} ({item.id})"
+    return item.id
 
 
 def _format_coordinates(entity: WikidataEntity) -> str:
