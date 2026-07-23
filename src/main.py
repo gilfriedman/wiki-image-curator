@@ -1,8 +1,22 @@
 import sys
 
+from src.clients.commons_client import discover_candidates
 from src.clients.wikidata_client import fetch_entity
 from src.clients.wikipedia_client import ArticleNotFoundError, fetch_article
-from src.models import ArticleInfo, InstanceOf, WikidataEntity
+from src.models import (
+    ArticleInfo,
+    CandidateImage,
+    CandidateImages,
+    DiscoveryAttempt,
+    DiscoveryStrategy,
+    InstanceOf,
+    WikidataEntity,
+)
+
+STRATEGY_LABELS = {
+    DiscoveryStrategy.COMMONS_CATEGORY: "commons_category",
+    DiscoveryStrategy.TEXT_SEARCH: "text_search",
+}
 
 
 def main() -> None:
@@ -18,8 +32,25 @@ def main() -> None:
         sys.exit(1)
 
     print_article(article)
-    if article.wikidata_id:
-        print_entity(fetch_entity(article.wikidata_id))
+
+    entity = fetch_entity(article.wikidata_id) if article.wikidata_id else None
+    if entity:
+        print_entity(entity)
+
+    candidates = discover_candidates(
+        commons_category=entity.commons_category if entity else None,
+        search_terms=_build_search_terms(article, entity),
+    )
+    print_candidates(candidates)
+
+
+def _build_search_terms(article: ArticleInfo, entity: WikidataEntity | None) -> list[str]:
+    terms = [entity.english_label if entity else None, article.title]
+    unique_terms = []
+    for term in terms:
+        if term and term not in unique_terms:
+            unique_terms.append(term)
+    return unique_terms
 
 
 def print_article(article: ArticleInfo) -> None:
@@ -59,6 +90,59 @@ def _format_coordinates(entity: WikidataEntity) -> str:
     if entity.coordinates is None:
         return "(none)"
     return f"{entity.coordinates.latitude}, {entity.coordinates.longitude}"
+
+
+def print_candidates(candidates: CandidateImages) -> None:
+    print("")
+    print("Candidate images (Commons)")
+    print("  Strategy attempts:")
+    _print_attempts(candidates)
+    print(f"  Chosen: {_format_chosen(candidates)}")
+    print("")
+    for index, image in enumerate(candidates.images, start=1):
+        print(f"  {index:>2}. {image.filename}   {_format_dimensions(image)}  {image.mime}")
+        print(f"      {image.description_url}")
+
+
+def _print_attempts(candidates: CandidateImages) -> None:
+    attempt_by_strategy = {attempt.strategy: attempt for attempt in candidates.attempts}
+    for index, strategy in enumerate(DiscoveryStrategy, start=1):
+        attempt = attempt_by_strategy.get(strategy)
+        label = STRATEGY_LABELS[strategy]
+        print(f"    [{index}] {label:<16} {_format_attempt(attempt)}")
+
+
+def _format_attempt(attempt: DiscoveryAttempt | None) -> str:
+    if attempt is None:
+        return "(skipped — a previous strategy succeeded)"
+    if attempt.query is None:
+        return f"→ SKIPPED ({attempt.note})"
+    status = "✓ CHOSEN" if attempt.succeeded else "✗ FAILED"
+    result_word = "images" if attempt.succeeded else "results"
+    return f'"{attempt.query}"   → {attempt.count} {result_word}   {status}'
+
+
+def _format_chosen(candidates: CandidateImages) -> str:
+    if candidates.chosen_strategy is None:
+        return "none — no candidate images found"
+    label = STRATEGY_LABELS[candidates.chosen_strategy]
+    total = _chosen_count(candidates)
+    shown = len(candidates.images)
+    suffix = f" (showing {shown})" if total > shown else ""
+    return f"{label} — {total} candidates{suffix}"
+
+
+def _chosen_count(candidates: CandidateImages) -> int:
+    for attempt in candidates.attempts:
+        if attempt.strategy == candidates.chosen_strategy:
+            return attempt.count
+    return len(candidates.images)
+
+
+def _format_dimensions(image: CandidateImage) -> str:
+    if image.width and image.height:
+        return f"{image.width}x{image.height}"
+    return "?x?"
 
 
 if __name__ == "__main__":

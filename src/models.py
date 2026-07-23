@@ -1,3 +1,5 @@
+from enum import Enum
+
 from pydantic import BaseModel
 
 
@@ -23,9 +25,38 @@ class InstanceOf(BaseModel):
 class WikidataEntity(BaseModel):
     entity_id: str
     label: str | None
+    english_label: str | None
     description: str | None
     aliases: list[str]
     instance_of: list[InstanceOf]
     coordinates: Coordinates | None
     image: str | None
     commons_category: str | None
+
+
+class CandidateImage(BaseModel):
+    filename: str
+    image_url: str
+    description_url: str
+    width: int | None
+    height: int | None
+    mime: str
+
+
+class DiscoveryStrategy(str, Enum):
+    COMMONS_CATEGORY = "commons_category"
+    TEXT_SEARCH = "text_search"
+
+
+class DiscoveryAttempt(BaseModel):
+    strategy: DiscoveryStrategy
+    query: str | None
+    succeeded: bool
+    count: int
+    note: str | None
+
+
+class CandidateImages(BaseModel):
+    chosen_strategy: DiscoveryStrategy | None
+    attempts: list[DiscoveryAttempt]
+    images: list[CandidateImage]

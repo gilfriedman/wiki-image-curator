@@ -33,9 +33,11 @@ def _fetch_entity(entity_id: str) -> dict:
 
 def _to_wikidata_entity(entity_id: str, entity: dict) -> WikidataEntity:
     claims = entity.get("claims", {})
+    labels = entity.get("labels", {})
     return WikidataEntity(
         entity_id=entity_id,
-        label=_pick_language_value(entity.get("labels", {})),
+        label=_pick_language_value(labels),
+        english_label=_value_for_language(labels, "en"),
         description=_pick_language_value(entity.get("descriptions", {})),
         aliases=_collect_aliases(entity.get("aliases", {})),
         instance_of=_build_instance_of(claims),
@@ -80,6 +82,11 @@ def _pick_language_value(by_language: dict) -> str | None:
         if language in by_language:
             return by_language[language]["value"]
     return None
+
+
+def _value_for_language(by_language: dict, language: str) -> str | None:
+    entry = by_language.get(language)
+    return entry["value"] if entry else None
 
 
 def _collect_aliases(aliases_by_language: dict) -> list[str]:
