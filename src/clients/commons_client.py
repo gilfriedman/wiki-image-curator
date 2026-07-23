@@ -1,5 +1,6 @@
 import requests
 
+from src.config import get_config
 from src.models import (
     CandidateImage,
     CandidateImages,
@@ -149,13 +150,17 @@ def _query_candidates(generator_params: dict) -> list[CandidateImage]:
     return [candidate for page in pages if (candidate := _to_candidate(page))]
 
 
+def _allowed_mime_types() -> set[str]:
+    return set(get_config().commons.photo_mime_types)
+
+
 def _to_candidate(page: dict) -> CandidateImage | None:
     image_info = page.get("imageinfo")
     if not image_info:
         return None
     info = image_info[0]
     mime = info.get("mime", "")
-    if not mime.startswith("image/"):
+    if mime not in _allowed_mime_types():
         return None
     return CandidateImage(
         filename=page["title"],
