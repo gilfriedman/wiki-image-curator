@@ -5,6 +5,7 @@ from src.models import ArticleInfo
 API_URL = "https://he.wikipedia.org/w/api.php"
 USER_AGENT = "WikiImageCurator/0.1 (educational project; https://github.com/)"
 REQUEST_TIMEOUT_SECONDS = 15
+PLACEHOLDER_IMAGE_MARKERS = ("no free image", "replace this image")
 
 
 class ArticleNotFoundError(Exception):
@@ -51,5 +52,12 @@ def _to_article_info(page: dict) -> ArticleInfo:
         url=page["fullurl"],
         summary=page.get("extract", ""),
         wikidata_id=page.get("pageprops", {}).get("wikibase_item"),
-        has_lead_image="pageimage" in page,
+        has_lead_image=_has_real_lead_image(page.get("pageimage")),
     )
+
+
+def _has_real_lead_image(image_filename: str | None) -> bool:
+    if not image_filename:
+        return False
+    normalized = image_filename.replace("_", " ").lower()
+    return not any(marker in normalized for marker in PLACEHOLDER_IMAGE_MARKERS)
