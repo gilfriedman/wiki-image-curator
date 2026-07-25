@@ -41,6 +41,7 @@ class CandidateImage(BaseModel):
     width: int | None
     height: int | None
     mime: str
+    coordinates: Coordinates | None = None
 
 
 class DiscoveryStrategy(str, Enum):
@@ -60,3 +61,20 @@ class CandidateImages(BaseModel):
     chosen_strategy: DiscoveryStrategy | None
     attempts: list[DiscoveryAttempt]
     images: list[CandidateImage]
+
+
+class SignalScore(BaseModel):
+    name: str
+    score: float
+    weight: float
+    explanation: str
+
+
+class RankedImage(BaseModel):
+    image: CandidateImage
+    total_score: float
+    signals: list[SignalScore]
+
+
+class RankedImages(BaseModel):
+    images: list[RankedImage]

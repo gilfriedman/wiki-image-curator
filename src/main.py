@@ -1,8 +1,6 @@
 import sys
 
-from src.clients.commons_client import discover_candidates
-from src.clients.wikidata_client import fetch_entity
-from src.clients.wikipedia_client import ArticleNotFoundError, fetch_article
+from src.clients.wikipedia_client import ArticleNotFoundError
 from src.models import (
     ArticleInfo,
     CandidateImage,
@@ -10,8 +8,10 @@ from src.models import (
     DiscoveryAttempt,
     DiscoveryStrategy,
     InstanceOf,
+    RankedImages,
     WikidataEntity,
 )
+from src.pipeline import curate
 
 STRATEGY_LABELS = {
     DiscoveryStrategy.COMMONS_CATEGORY: "commons_category",
@@ -24,33 +24,17 @@ def main() -> None:
         print("Usage: python -m src.main <article title>")
         sys.exit(1)
 
-    title = sys.argv[1]
     try:
-        article = fetch_article(title)
+        result = curate(sys.argv[1])
     except ArticleNotFoundError as error:
         print(error)
         sys.exit(1)
 
-    print_article(article)
-
-    entity = fetch_entity(article.wikidata_id) if article.wikidata_id else None
-    if entity:
-        print_entity(entity)
-
-    candidates = discover_candidates(
-        commons_category=entity.commons_category if entity else None,
-        search_terms=_build_search_terms(article, entity),
-    )
-    print_candidates(candidates)
-
-
-def _build_search_terms(article: ArticleInfo, entity: WikidataEntity | None) -> list[str]:
-    terms = [entity.english_label if entity else None, article.title]
-    unique_terms = []
-    for term in terms:
-        if term and term not in unique_terms:
-            unique_terms.append(term)
-    return unique_terms
+    print_article(result.article)
+    if result.entity:
+        print_entity(result.entity)
+    print_candidates(result.candidates)
+    print_ranking(result.ranking)
 
 
 def print_article(article: ArticleInfo) -> None:
@@ -101,7 +85,7 @@ def print_candidates(candidates: CandidateImages) -> None:
     print("")
     for index, image in enumerate(candidates.images, start=1):
         print(f"  {index:>2}. {image.filename}   {_format_dimensions(image)}  {image.mime}")
-        print(f"      {image.description_url}")
+        print(f"      {_hyperlink(image.description_url, image.description_url)}")
 
 
 def _print_attempts(candidates: CandidateImages) -> None:
@@ -137,6 +121,26 @@ def _chosen_count(candidates: CandidateImages) -> int:
         if attempt.strategy == candidates.chosen_strategy:
             return attempt.count
     return len(candidates.images)
+
+
+def print_ranking(ranking: RankedImages) -> None:
+    print("")
+    print("Ranked candidates (rule-based)")
+    if not ranking.images:
+        print("  (no candidates to rank)")
+        return
+    for index, item in enumerate(ranking.images, start=1):
+        link = _hyperlink(item.image.filename, item.image.image_url)
+        print(f"  {index:>2}. [{item.total_score:.2f}] {link}")
+        for signal in item.signals:
+            print(
+                f"        {signal.name:<16} {signal.score:.2f} (w={signal.weight:.2f})"
+                f"  {signal.explanation}"
+            )
+
+
+def _hyperlink(label: str, url: str) -> str:
+    return f"\033]8;;{url}\033\\{label}\033]8;;\033\\"
 
 
 def _format_dimensions(image: CandidateImage) -> str:

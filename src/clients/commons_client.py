@@ -4,6 +4,7 @@ from src.config import get_config
 from src.models import (
     CandidateImage,
     CandidateImages,
+    Coordinates,
     DiscoveryAttempt,
     DiscoveryStrategy,
 )
@@ -135,7 +136,7 @@ def _query_candidates(generator_params: dict) -> list[CandidateImage]:
         "action": "query",
         "format": "json",
         "formatversion": "2",
-        "prop": "imageinfo",
+        "prop": "imageinfo|coordinates",
         "iiprop": "url|size|mime",
         **generator_params,
     }
@@ -169,4 +170,13 @@ def _to_candidate(page: dict) -> CandidateImage | None:
         width=info.get("width"),
         height=info.get("height"),
         mime=mime,
+        coordinates=_to_coordinates(page),
     )
+
+
+def _to_coordinates(page: dict) -> Coordinates | None:
+    coordinates = page.get("coordinates")
+    if not coordinates:
+        return None
+    first = coordinates[0]
+    return Coordinates(latitude=first["lat"], longitude=first["lon"])
