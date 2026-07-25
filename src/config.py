@@ -1,4 +1,8 @@
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    import tomli as tomllib
+
 from functools import lru_cache
 from pathlib import Path
 
