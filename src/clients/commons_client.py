@@ -12,34 +12,37 @@ from src.models import (
 API_URL = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = "WikiImageCurator/0.1 (educational project; https://github.com/)"
 REQUEST_TIMEOUT_SECONDS = 15
-CANDIDATE_LIMIT = 10
 FETCH_LIMIT = 50
+GEOSEARCH_RADIUS_METERS = 500
 
 
-def discover_candidates(commons_category: str | None, search_terms: list[str]) -> CandidateImages:
-    attempts: list[DiscoveryAttempt] = []
-
-    category_images = _try_category(commons_category, attempts)
-    if category_images:
-        return _result(DiscoveryStrategy.COMMONS_CATEGORY, attempts, category_images)
-
-    search_images = _try_text_search(search_terms, attempts)
-    if search_images:
-        return _result(DiscoveryStrategy.TEXT_SEARCH, attempts, search_images)
-
-    return _result(None, attempts, [])
-
-
-def _result(
-    chosen_strategy: DiscoveryStrategy | None,
-    attempts: list[DiscoveryAttempt],
-    images: list[CandidateImage],
+def discover_candidates(
+    commons_category: str | None,
+    search_terms: list[str],
+    coordinates: Coordinates | None,
 ) -> CandidateImages:
-    return CandidateImages(
-        chosen_strategy=chosen_strategy,
-        attempts=attempts,
-        images=images[:CANDIDATE_LIMIT],
-    )
+    attempts: list[DiscoveryAttempt] = []
+    by_url: dict[str, CandidateImage] = {}
+
+    _merge(_try_category(commons_category, attempts), DiscoveryStrategy.COMMONS_CATEGORY, by_url)
+    _merge(_try_text_search(search_terms, attempts), DiscoveryStrategy.TEXT_SEARCH, by_url)
+    _merge(_try_geosearch(coordinates, attempts), DiscoveryStrategy.GEOSEARCH, by_url)
+
+    return CandidateImages(attempts=attempts, images=list(by_url.values()))
+
+
+def _merge(
+    images: list[CandidateImage],
+    strategy: DiscoveryStrategy,
+    by_url: dict[str, CandidateImage],
+) -> None:
+    for image in images:
+        existing = by_url.get(image.description_url)
+        if existing is None:
+            image.sources = [strategy]
+            by_url[image.description_url] = image
+        elif strategy not in existing.sources:
+            existing.sources.append(strategy)
 
 
 def _try_category(
@@ -96,6 +99,47 @@ def _try_text_search(
         )
     )
     return images
+
+
+def _try_geosearch(
+    coordinates: Coordinates | None, attempts: list[DiscoveryAttempt]
+) -> list[CandidateImage]:
+    if coordinates is None:
+        attempts.append(
+            DiscoveryAttempt(
+                strategy=DiscoveryStrategy.GEOSEARCH,
+                query=None,
+                succeeded=False,
+                count=0,
+                note="entity has no coordinates",
+            )
+        )
+        return []
+
+    images = _from_geosearch(coordinates)
+    attempts.append(
+        DiscoveryAttempt(
+            strategy=DiscoveryStrategy.GEOSEARCH,
+            query=f"{coordinates.latitude:.5f}, {coordinates.longitude:.5f} "
+            f"(r={GEOSEARCH_RADIUS_METERS}m)",
+            succeeded=bool(images),
+            count=len(images),
+            note=None,
+        )
+    )
+    return images
+
+
+def _from_geosearch(coordinates: Coordinates) -> list[CandidateImage]:
+    return _query_candidates(
+        {
+            "generator": "geosearch",
+            "ggscoord": f"{coordinates.latitude}|{coordinates.longitude}",
+            "ggsradius": str(GEOSEARCH_RADIUS_METERS),
+            "ggsnamespace": "6",
+            "ggslimit": str(FETCH_LIMIT),
+        }
+    )
 
 
 def _from_category(commons_category: str) -> list[CandidateImage]:

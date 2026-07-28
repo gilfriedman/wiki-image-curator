@@ -16,7 +16,10 @@ from src.pipeline import curate
 STRATEGY_LABELS = {
     DiscoveryStrategy.COMMONS_CATEGORY: "commons_category",
     DiscoveryStrategy.TEXT_SEARCH: "text_search",
+    DiscoveryStrategy.GEOSEARCH: "geosearch",
 }
+
+TERMINAL_RESULT_LIMIT = 20
 
 
 def main() -> None:
@@ -81,10 +84,11 @@ def print_candidates(candidates: CandidateImages) -> None:
     print("Candidate images (Commons)")
     print("  Strategy attempts:")
     _print_attempts(candidates)
-    print(f"  Chosen: {_format_chosen(candidates)}")
+    print(f"  Merged: {len(candidates.images)} unique candidates")
     print("")
     for index, image in enumerate(candidates.images, start=1):
-        print(f"  {index:>2}. {image.filename}   {_format_dimensions(image)}  {image.mime}")
+        sources = ", ".join(STRATEGY_LABELS[source] for source in image.sources)
+        print(f"  {index:>2}. {image.filename}   {_format_dimensions(image)}  {image.mime}  [{sources}]")
         print(f"      {_hyperlink(image.description_url, image.description_url)}")
 
 
@@ -98,29 +102,12 @@ def _print_attempts(candidates: CandidateImages) -> None:
 
 def _format_attempt(attempt: DiscoveryAttempt | None) -> str:
     if attempt is None:
-        return "(skipped — a previous strategy succeeded)"
+        return "(not attempted)"
     if attempt.query is None:
         return f"→ SKIPPED ({attempt.note})"
-    status = "✓ CHOSEN" if attempt.succeeded else "✗ FAILED"
+    status = "✓ FOUND" if attempt.succeeded else "✗ none"
     result_word = "images" if attempt.succeeded else "results"
     return f'"{attempt.query}"   → {attempt.count} {result_word}   {status}'
-
-
-def _format_chosen(candidates: CandidateImages) -> str:
-    if candidates.chosen_strategy is None:
-        return "none — no candidate images found"
-    label = STRATEGY_LABELS[candidates.chosen_strategy]
-    total = _chosen_count(candidates)
-    shown = len(candidates.images)
-    suffix = f" (showing {shown})" if total > shown else ""
-    return f"{label} — {total} candidates{suffix}"
-
-
-def _chosen_count(candidates: CandidateImages) -> int:
-    for attempt in candidates.attempts:
-        if attempt.strategy == candidates.chosen_strategy:
-            return attempt.count
-    return len(candidates.images)
 
 
 def print_ranking(ranking: RankedImages) -> None:
@@ -129,7 +116,7 @@ def print_ranking(ranking: RankedImages) -> None:
     if not ranking.images:
         print("  (no candidates to rank)")
         return
-    for index, item in enumerate(ranking.images, start=1):
+    for index, item in enumerate(ranking.images[:TERMINAL_RESULT_LIMIT], start=1):
         link = _hyperlink(item.image.filename, item.image.image_url)
         print(f"  {index:>2}. [{item.total_score:.2f}] {link}")
         for signal in item.signals:
@@ -137,6 +124,9 @@ def print_ranking(ranking: RankedImages) -> None:
                 f"        {signal.name:<16} {signal.score:.2f} (w={signal.weight:.2f})"
                 f"  {signal.explanation}"
             )
+    hidden = len(ranking.images) - TERMINAL_RESULT_LIMIT
+    if hidden > 0:
+        print(f"  … {hidden} more (see the HTML report for all)")
 
 
 def _hyperlink(label: str, url: str) -> str:

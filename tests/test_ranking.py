@@ -3,7 +3,6 @@ from src.models import (
     CandidateImage,
     CandidateImages,
     Coordinates,
-    DiscoveryStrategy,
     WikidataEntity,
 )
 from src.ranking import rank_candidates
@@ -52,9 +51,7 @@ def _image(
 
 
 def _wrap(images: list[CandidateImage]) -> CandidateImages:
-    return CandidateImages(
-        chosen_strategy=DiscoveryStrategy.COMMONS_CATEGORY, attempts=[], images=images
-    )
+    return CandidateImages(attempts=[], images=images)
 
 
 def _signal(item, name: str):

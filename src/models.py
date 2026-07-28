@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ArticleInfo(BaseModel):
@@ -34,6 +34,12 @@ class WikidataEntity(BaseModel):
     commons_category: str | None
 
 
+class DiscoveryStrategy(str, Enum):
+    COMMONS_CATEGORY = "commons_category"
+    TEXT_SEARCH = "text_search"
+    GEOSEARCH = "geosearch"
+
+
 class CandidateImage(BaseModel):
     filename: str
     image_url: str
@@ -42,11 +48,7 @@ class CandidateImage(BaseModel):
     height: int | None
     mime: str
     coordinates: Coordinates | None = None
-
-
-class DiscoveryStrategy(str, Enum):
-    COMMONS_CATEGORY = "commons_category"
-    TEXT_SEARCH = "text_search"
+    sources: list[DiscoveryStrategy] = Field(default_factory=list)
 
 
 class DiscoveryAttempt(BaseModel):
@@ -58,7 +60,6 @@ class DiscoveryAttempt(BaseModel):
 
 
 class CandidateImages(BaseModel):
-    chosen_strategy: DiscoveryStrategy | None
     attempts: list[DiscoveryAttempt]
     images: list[CandidateImage]
 

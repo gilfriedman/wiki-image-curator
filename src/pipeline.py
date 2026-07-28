@@ -25,6 +25,7 @@ def curate(title: str) -> CurationResult:
     candidates = discover_candidates(
         commons_category=entity.commons_category if entity else None,
         search_terms=_build_search_terms(article, entity),
+        coordinates=entity.coordinates if entity else None,
     )
     ranking = rank_candidates(candidates, article, entity)
     return CurationResult(
